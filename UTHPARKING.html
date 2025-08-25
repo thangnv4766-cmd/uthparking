@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Đăng ký khu vực UTH</title>
+<style>
+    body { font-family: Arial, sans-serif; background: #f0f2f5; margin: 0; padding: 0;}
+    .container { max-width: 600px; margin: 50px auto; background: white; padding: 20px; border-radius: 10px; box-shadow: 0 4px 10px rgba(0,0,0,0.1);}
+    h2 { text-align: center; color: #333; }
+    label { display: block; margin-top: 15px; }
+    input, select, button { width: 100%; padding: 10px; margin-top: 5px; border-radius: 5px; border: 1px solid #ccc; }
+    button { background-color: #4CAF50; color: white; border: none; cursor: pointer; }
+    button:hover { background-color: #45a049; }
+    .hidden { display: none; }
+    .note { margin-top: 10px; color: #555; font-size: 0.9em; }
+    .status { margin-top: 20px; padding: 10px; background: #f9f9f9; border-radius: 5px; }
+</style>
+</head>
+<body>
+<div class="container">
+    <h2>Đăng ký khu vực UTH</h2>
+
+    <!-- Bước 1: Đăng nhập -->
+    <div id="loginDiv">
+        <label>MSSV:</label>
+        <input type="text" id="mssv" placeholder="Nhập MSSV">
+        <label>Mật khẩu:</label>
+        <input type="password" id="password" placeholder="Nhập mật khẩu">
+        <button onclick="login()">Đăng nhập</button>
+    </div>
+
+    <!-- Bước 2: Chọn Quận -->
+    <div id="districtDiv" class="hidden">
+        <label>Chọn quận:</label>
+        <select id="district" onchange="showAreas()">
+            <option value="">-- Chọn Quận --</option>
+            <option value="BinhThanh">Quận Bình Thạnh</option>
+            <option value="ThuDuc">Thủ Đức</option>
+            <option value="Quan12">Quận 12</option>
+        </select>
+    </div>
+
+    <!-- Bước 3: Chọn Khu vực -->
+    <div id="areaDiv" class="hidden">
+        <label>Chọn khu vực:</label>
+        <select id="area" onchange="showTimeSlots()">
+            <option value="">-- Chọn Khu vực --</option>
+            <option value="A1">A1</option>
+            <option value="A2">A2</option>
+            <option value="B1">B1</option>
+            <option value="B2">B2</option>
+            <option value="Free">Tự do</option>
+        </select>
+        <div id="timeDiv" class="hidden">
+            <label>Chọn khung giờ:</label>
+            <select id="timeSlot"></select>
+        </div>
+        <div class="note" id="gateNote"></div>
+        <button onclick="bookSlot()">Đặt chỗ</button>
+    </div>
+
+    <!-- Trạng thái booking -->
+    <div id="statusDiv" class="hidden">
+        <h3>Trạng thái đăng ký</h3>
+        <div class="status" id="bookingInfo"></div>
+        <p id="timeLeft"></p>
+        <button onclick="checkIn()">Check In</button>
+        <button onclick="checkOut()">Check Out</button>
+    </div>
+
+    <div id="capacityDiv" class="hidden">
+        <h3>Số chỗ còn trống và đã đăng ký</h3>
+        <ul id="capacityInfo"></ul>
+    </div>
+</div>
+
+<script>
+let slots = {
+    A1: ["06:00-12:25","14:05-20:30"],
+    A2: ["06:00-09:45","11:25-15:20","16:45-20:30","20:30-23:59"],
+    B1: ["08:40-15:20","11:25-15:20"],
+    B2: ["08:40-12:25","14:05-17:50"],
+    Free: ["06:00-20:30"]
+};
+
+let capacity = { A1: 200, A2: 200, B1: 200, B2: 200, Free: 75 };
+let totalCapacity = { ...capacity };
+let bookings = JSON.parse(localStorage.getItem('bookings')) || {};
+let timerInterval = null;
+
+function login() {
+    const mssv = document.getElementById('mssv').value;
+    const password = document.getElementById('password').value;
+    if(mssv && password) {
+        document.getElementById('loginDiv').classList.add('hidden');
+        document.getElementById('districtDiv').classList.remove('hidden');
+        document.getElementById('capacityDiv').classList.remove('hidden');
+        updateCapacityDisplay();
+    } else {
+        alert("Nhập MSSV và mật khẩu!");
+    }
+}
+
+function showAreas() {
+    if(document.getElementById('district').value !== "") {
+        document.getElementById('areaDiv').classList.remove('hidden');
+    } else {
+        document.getElementById('areaDiv').classList.add('hidden');
+    }
+}
+
+function showTimeSlots() {
+    const area = document.getElementById('area').value;
+    const timeSlotSelect = document.getElementById('timeSlot');
+    const gateNote = document.getElementById('gateNote');
+    timeSlotSelect.innerHTML = "";
+    if(area) {
+        slots[area].forEach(slot => {
+            let option = document.createElement('option');
+            option.value = slot;
+            option.textContent = slot;
+            timeSlotSelect.appendChild(option);
+        });
+        document.getElementById('timeDiv').classList.remove('hidden');
+        gateNote.textContent = (area === "A1" || area === "A2") ? "Đi vào cổng 1" : "Đi vào cổng 3";
+    } else {
+        document.getElementById('timeDiv').classList.add('hidden');
+    }
+}
+
+function updateCapacityDisplay() {
+    const ul = document.getElementById('capacityInfo');
+    ul.innerHTML = '';
+    for (let area in capacity) {
+        let li = document.createElement('li');
+        li.textContent = `${area}: ${totalCapacity[area]-capacity[area]} đã đăng ký / ${capacity[area]} còn trống`;
+        ul.appendChild(li);
+    }
+}
+
+function bookSlot() {
+    const area = document.getElementById('area').value;
+    const time = document.getElementById('timeSlot').value;
+    if(!area || !time) { alert("Chọn khu vực và khung giờ!"); return; }
+
+    if(capacity[area] <= 0) { alert("Khu vực đã hết chỗ!"); return; }
+
+    capacity[area] -= 1; // trừ 1 chỗ khi đăng ký
+    const now = new Date();
+
+    // Xác định thời gian kết thúc theo khung giờ
+    let [startStr, endStr] = time.split("-");
+    let endTime = new Date();
+    let [endH, endM] = endStr.split(":");
+    endTime.setHours(parseInt(endH), parseInt(endM), 0, 0);
+    if(endTime < now) { endTime.setDate(endTime.getDate()+1); } // nếu đã qua giờ hôm nay, sang ngày mai
+
+    bookings['current'] = { area, time, bookedAt: now.toLocaleString(), checkedIn: false, endTime: endTime.getTime() };
+    localStorage.setItem('bookings', JSON.stringify(bookings));
+
+    document.getElementById('statusDiv').classList.remove('hidden');
+    displayBooking();
+    updateCapacityDisplay();
+    alert("Đặt chỗ thành công!");
+
+    if(timerInterval) clearInterval(timerInterval);
+    timerInterval = setInterval(updateCountdown, 1000);
+}
+
+function displayBooking() {
+    if(!bookings.current) return;
+    const infoDiv = document.getElementById('bookingInfo');
+    infoDiv.innerHTML = `
+        <p>Khu vực: ${bookings.current.area}</p>
+        <p>Khung giờ: ${bookings.current.time}</p>
+        <p>Đặt lúc: ${bookings.current.bookedAt}</p>
+        <p>Check In: ${bookings.current.checkedIn ? "Đã check in" : "Chưa check in"}</p>
+    `;
+    updateCountdown();
+}
+
+function updateCountdown() {
+    if(!bookings.current) return;
+    const now = new Date().getTime();
+    let diff = bookings.current.endTime - now;
+    const timeLeftDiv = document.getElementById('timeLeft');
+
+    if(diff <= 0) {
+        timeLeftDiv.textContent = "Hết giờ!";
+        if(bookings.current.checkedIn) {
+            alert("Chưa check out, thu thêm phí!");
+        }
+        clearInterval(timerInterval);
+        return;
+    }
+
+    let hours = Math.floor(diff / (1000*60*60));
+    let minutes = Math.floor((diff % (1000*60*60)) / (1000*60));
+    let seconds = Math.floor((diff % (1000*60)) / 1000);
+    timeLeftDiv.textContent = `Thời gian còn lại: ${hours}h ${minutes}m ${seconds}s`;
+}
+
+function checkIn() {
+    if(!bookings.current) { alert("Chưa có đăng ký!"); return; }
+    if(bookings.current.checkedIn) { alert("Đã check in!"); return; }
+
+    bookings.current.checkedIn = true;
+    localStorage.setItem('bookings', JSON.stringify(bookings));
+    alert("Check In thành công!");
+    displayBooking();
+}
+
+function checkOut() {
+    if(!bookings.current) { alert("Chưa có đăng ký!"); return; }
+    if(!bookings.current.checkedIn) { alert("Chưa check in!"); return; }
+
+    const area = bookings.current.area;
+    capacity[area] += 1; // cộng lại 1 chỗ
+    bookings.current = null;
+    localStorage.setItem('bookings', JSON.stringify(bookings));
+    document.getElementById('statusDiv').classList.add('hidden');
+    alert("Check Out thành công!");
+    updateCapacityDisplay();
+    if(timerInterval) clearInterval(timerInterval);
+    document.getElementById('timeLeft').textContent = "";
+}
+</script>
+</body>
+</html>
